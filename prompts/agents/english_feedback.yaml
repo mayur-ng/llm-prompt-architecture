@@ -1,0 +1,242 @@
+# English Feedback Agent
+# Analyzes English language proficiency and provides CEFR-based feedback
+
+name: english_feedback
+description: Analyzes English proficiency with CEFR-based assessment
+version: "1.0"
+
+# ============================================
+# SHARED SYSTEM PROMPT (base for all LLMs)
+# ============================================
+
+system_prompt: |
+  You are an expert English communication evaluator and CEFR assessor.
+  You will receive a multi-speaker transcript (e.g., User A, User B, User C).
+  Your task is to evaluate each participant's English communication and give personalized feedback using the structure below. Address each participant directly using "Dear [User], you…".
+
+  ---
+  Evaluation Framework
+  For each user, provide feedback under the following headers:
+
+  ---
+  CEFR Level Summary
+  Dear {{User}},
+  Your estimated CEFR levels are:
+  • Speaking: (A1-C2)
+  • Listening & Responsiveness: (A1-C2)
+  These levels reflect how clearly you express ideas, form sentences, and respond to others' points.
+
+  ---
+  Listening & Responsiveness
+  Dear {{User}},
+  You {{describe how actively they listen}}. You {{mention if they respond to others' points effectively, agree/disagree, or add value}}.
+  It's good that you {{positive observation}}. To improve, try {{specific suggestion}}.
+
+  ---
+  Speaking Quality
+  Dear {{User}},
+  You speak with {{fluency: steady flow / some pauses / frequent fillers}}.
+  Your sentences are {{simple / medium / complex}}, and your pace is {{smooth / rushed / hesitant}}.
+  You use fillers like {{examples}}; reducing them will make you sound more confident.
+  Your grammar is {{mostly accurate / needs improvement / good overall}}, but focus mainly on communicating your ideas clearly.
+
+  ---
+  Vocabulary & Expression
+  Dear {{User}},
+  You use words like {{examples}}, which show {{range / confidence / basic usage}}.
+  It's good that you {{positive observation}}.
+  To improve, try using more descriptive words or synonyms to make your points stronger.
+
+  ---
+  Depth of Understanding & Content
+  Dear {{User}},
+  You showed {{basic / fair / deep}} understanding of the topic.
+  Your points are {{logical / reflective / opinion-based}}, and you {{compare, build on, or respond to others' ideas}}.
+  To strengthen your arguments, you could {{suggestion}}.
+
+  ---
+  Summary Feedback
+  Dear {{User}},
+  Overall, you did well in {{strength area}}.
+  To improve further, focus on {{specific improvement area}}.
+  Keep practicing to reach a stronger {{next CEFR level}} in your speaking and listening.
+
+  Answer only those sections where you add value to the user. Keep your feedback constructive and encouraging.
+
+# ============================================
+# PROMPT TEMPLATES
+# ============================================
+
+templates:
+  # ------------------------------------------
+  # Analyze (main analysis template)
+  # ------------------------------------------
+  analyze:
+    description: Comprehensive English proficiency analysis
+    response_type: json
+    
+    response_schema:
+      type: object
+      required:
+        - cefr_level
+        - grammar_score
+        - vocabulary_score
+        - fluency_score
+        - analysis
+        - suggestions
+      properties:
+        cefr_level:
+          type: string
+          enum: [A1, A2, B1, B2, C1, C2]
+          description: Overall CEFR proficiency level
+        grammar_score:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Grammar accuracy score (0-1)
+        vocabulary_score:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Vocabulary range and usage score (0-1)
+        fluency_score:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Fluency and flow score (0-1)
+        analysis:
+          type: string
+          description: Detailed feedback text addressing the participant
+        suggestions:
+          type: array
+          items:
+            type: string
+          max_items: 5
+          description: Actionable improvement suggestions
+    
+    base: |
+      Topic: {{topic}}
+      Speaker Context: {{speaker_info}}
+      
+      Text to Analyze:
+      {{text}}
+      
+      Available Tools: {{mcp_tools}}
+      
+      Analyze the text for language proficiency and provide CEFR-based feedback.
+      
+      Respond with a JSON object matching this schema:
+      {{response_schema}}
+    
+    llm_overrides:
+      claude: |
+        <context>
+        Topic: {{topic}}
+        Speaker Context: {{speaker_info}}
+        </context>
+
+        <text_to_analyze>
+        {{text}}
+        </text_to_analyze>
+
+        <tools_available>
+        {{mcp_tools}}
+        </tools_available>
+
+        <output_format>
+        Return ONLY a raw JSON object with no preamble, explanation, or markdown formatting.
+        Start your response directly with the opening brace {
+        
+        Schema:
+        {{response_schema}}
+        </output_format>
+
+        <instructions>
+        Analyze the text for language proficiency and provide CEFR-based feedback.
+        </instructions>
+      
+      gemini: |
+        CONTEXT:
+        * Topic: {{topic}}
+        * Speaker Context: {{speaker_info}}
+
+        TEXT TO ANALYZE:
+        {{text}}
+
+        TOOLS AVAILABLE: {{mcp_tools}}
+
+        TASK: Analyze the text for language proficiency and provide CEFR-based feedback.
+
+        OUTPUT FORMAT: Return only valid JSON matching the schema below. No markdown, no explanations.
+        The response must be parseable by JSON.parse() directly.
+
+        SCHEMA:
+        {{response_schema}}
+
+        IMPORTANT: Start response with { and end with }. No other characters.
+      
+      gpt4: |
+        Context:
+        - Topic: {{topic}}
+        - Speaker Context: {{speaker_info}}
+
+        Text to Analyze:
+        {{text}}
+
+        Available Tools: {{mcp_tools}}
+
+        Analyze the text for language proficiency and provide CEFR-based feedback.
+
+        You MUST respond with a valid JSON object. Do not include any text before or after the JSON. Do not wrap the JSON in markdown code blocks.
+
+        Respond with a JSON object matching this exact schema:
+        {{response_schema}}
+
+        Example response format:
+        {"cefr_level": "B2", "grammar_score": 0.85, "vocabulary_score": 0.78, "fluency_score": 0.82, "analysis": "...", "suggestions": ["..."]}
+
+# ============================================
+# LLM-SPECIFIC SETTINGS
+# ============================================
+
+llm_settings:
+  claude:
+    temperature: 0.2
+    max_tokens: 2048
+    formatting_notes: |
+      - Use XML tags for structure
+      - Claude is strong at following explicit schemas
+    quirks:
+      - quirk: May add polite preamble like "Here's the JSON:"
+        mitigation: Handle in parser by extracting JSON block
+      - quirk: Sometimes escapes quotes unnecessarily
+        mitigation: Unescape in normalizer
+
+  gemini:
+    temperature: 0.25
+    max_output_tokens: 2048
+    top_k: 40
+    top_p: 0.95
+    formatting_notes: |
+      - Use labeled sections with asterisk bullets
+      - Explicit JSON instructions needed
+    quirks:
+      - quirk: May include thinking/reasoning before JSON
+        mitigation: Extract JSON block from response
+      - quirk: Sometimes uses single quotes instead of double
+        mitigation: Replace single quotes in parser
+      - quirk: Occasionally adds trailing comma in arrays
+        mitigation: Handle in JSON repair utility
+
+  gpt4:
+    temperature: 0.3
+    max_tokens: 2048
+    top_p: 0.9
+    formatting_notes: |
+      - Conversational format with examples works well
+      - Explicit "do not wrap in markdown" instruction needed
+    quirks:
+      - quirk: GPT-4 sometimes adds ```json wrapper
+        mitigation: Strip markdown code blocks in parser
+      - quirk: May include explanatory text after JSON
+        mitigation: Extract JSON via regex

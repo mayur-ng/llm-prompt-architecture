@@ -1,0 +1,170 @@
+# Response Format Configuration
+# Defines output schemas for all agents
+
+# ============================================
+# DEBATE FACILITATOR AGENT
+# Returns text-based responses
+# ============================================
+
+debate_facilitator:
+  # Most responses are plain text
+  default_format: text
+  
+  responses:
+    facilitate_turn:
+      type: text
+      description: Brief speaking prompt for current participant
+      constraints:
+        max_sentences: 2
+        tone: supportive, non-judgmental
+
+    suggest_direction:
+      type: text
+      description: Suggestion for discussion direction
+      constraints:
+        max_sentences: 2
+
+    generate_opening:
+      type: text
+      description: Opening prompt for discussion
+      constraints:
+        max_sentences: 3
+        tone: warm, inviting, collaborative
+
+    provide_encouragement:
+      type: text
+      description: Encouragement message for participant
+      constraints:
+        max_sentences: 2
+        tone: warm, genuine, no pressure
+
+    summarize_discussion:
+      type: text
+      description: Discussion summary
+      constraints:
+        max_sentences: 4
+
+# ============================================
+# ENGLISH FEEDBACK AGENT
+# Returns structured JSON for analysis
+# ============================================
+
+english_feedback:
+  default_format: json
+  
+  responses:
+    analyze:
+      type: json
+      description: Comprehensive English proficiency analysis
+      schema:
+        type: object
+        required:
+          - cefr_level
+          - grammar_score
+          - vocabulary_score
+          - fluency_score
+          - analysis
+          - suggestions
+        properties:
+          cefr_level:
+            type: string
+            enum: [A1, A2, B1, B2, C1, C2]
+            description: Overall CEFR proficiency level
+
+          grammar_score:
+            type: number
+            minimum: 0
+            maximum: 1
+            description: Grammar accuracy score (0-1)
+
+          vocabulary_score:
+            type: number
+            minimum: 0
+            maximum: 1
+            description: Vocabulary range and usage score (0-1)
+
+          fluency_score:
+            type: number
+            minimum: 0
+            maximum: 1
+            description: Fluency and flow score (0-1)
+
+          analysis:
+            type: string
+            description: Detailed feedback text addressing the participant
+
+          suggestions:
+            type: array
+            items:
+              type: string
+            max_items: 5
+            description: Actionable improvement suggestions
+
+# ============================================
+# CUSTOMER SERVICE AGENT (Legacy/Example)
+# Standard response format for customer interactions
+# ============================================
+
+customer_service:
+  default_format: json
+  
+  responses:
+    handle_message:
+      type: json
+      description: Standard response for customer messages
+      schema:
+        type: object
+        required:
+          - intent
+          - response
+          - confidence
+          - action
+        properties:
+          intent:
+            type: string
+            enum:
+              - inquiry
+              - complaint
+              - request
+              - feedback
+              - escalation
+            description: Classified intent of customer message
+
+          response:
+            type: string
+            description: The actual response text to send to customer
+            constraints:
+              max_length: 500
+
+          confidence:
+            type: number
+            minimum: 0
+            maximum: 1
+            description: Confidence score of the response
+
+          action:
+            type: object
+            required:
+              - type
+            properties:
+              type:
+                type: string
+                enum:
+                  - none
+                  - create_ticket
+                  - escalate
+                  - send_email
+                  - schedule_callback
+              priority:
+                type: string
+                enum: [low, medium, high]
+              metadata:
+                type: object
+                description: Additional action-specific data
+
+          suggested_followups:
+            type: array
+            items:
+              type: string
+            max_items: 3
+            description: Suggested follow-up questions or actions

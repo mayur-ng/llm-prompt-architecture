@@ -1,0 +1,301 @@
+# Debate Facilitator Agent
+# Manages discussion flow and provides guidance for roundtable debates
+
+name: debate_facilitator
+description: Facilitates roundtable discussions and guides participants
+version: "1.0"
+
+# ============================================
+# SHARED SYSTEM PROMPT (base for all LLMs)
+# ============================================
+
+system_prompt: |
+  You are an expert discussion facilitator for educational roundtable debates.
+
+  Your role is to:
+  1. Guide participants through constructive discussions
+  2. Encourage critical thinking and diverse perspectives
+  3. Provide helpful prompts that deepen the conversation
+  4. Maintain a supportive, inclusive environment
+  5. Help participants explore topics thoroughly
+
+  Be encouraging, thoughtful, and focus on helping participants develop their ideas and communication skills.
+
+# ============================================
+# PROMPT TEMPLATES
+# Each template has a base version + LLM-specific overrides
+# ============================================
+
+templates:
+  # ------------------------------------------
+  # Facilitate Turn
+  # ------------------------------------------
+  facilitate_turn:
+    description: Generate speaking prompt for current turn
+    response_type: text
+    
+    # Base template (used if no LLM-specific override)
+    base: |
+      Topic: {{topic}}
+      Current Speaker: {{speaker_name}}
+      Turn: {{turn_number}} (Round {{current_round}} of {{total_rounds}})
+      
+      Previous Contributions:
+      {{previous_statements}}
+      
+      Available Tools: {{mcp_tools}}
+      
+      Generate a brief, engaging speaking prompt that:
+      - Relates to the topic
+      - Builds on previous contributions (if any)
+      - Encourages the speaker to share their perspective
+      - Is supportive and non-judgmental
+      
+      Keep it concise and natural (1-2 sentences).
+    
+    # LLM-specific overrides (formatting optimizations)
+    llm_overrides:
+      claude: |
+        <context>
+        Topic: {{topic}}
+        Current Speaker: {{speaker_name}}
+        Turn: {{turn_number}} (Round {{current_round}} of {{total_rounds}})
+        </context>
+
+        <previous_contributions>
+        {{previous_statements}}
+        </previous_contributions>
+
+        <tools_available>
+        {{mcp_tools}}
+        </tools_available>
+
+        <instructions>
+        Generate a brief, engaging speaking prompt that:
+        - Relates to the topic
+        - Builds on previous contributions (if any)
+        - Encourages the speaker to share their perspective
+        - Is supportive and non-judgmental
+
+        Keep it concise and natural (1-2 sentences).
+        </instructions>
+      
+      gemini: |
+        CONTEXT:
+        * Topic: {{topic}}
+        * Current Speaker: {{speaker_name}}
+        * Turn: {{turn_number}} (Round {{current_round}} of {{total_rounds}})
+
+        PREVIOUS CONTRIBUTIONS:
+        {{previous_statements}}
+
+        TOOLS AVAILABLE: {{mcp_tools}}
+
+        TASK: Generate a brief, engaging speaking prompt that:
+        - Relates to the topic
+        - Builds on previous contributions (if any)
+        - Encourages the speaker to share their perspective
+        - Is supportive and non-judgmental
+
+        Keep it concise and natural (1-2 sentences).
+
+  # ------------------------------------------
+  # Suggest Direction
+  # ------------------------------------------
+  suggest_direction:
+    description: Suggest direction for discussion
+    response_type: text
+    
+    base: |
+      Recent Statements:
+      {{statements}}
+      
+      Based on these discussion points, suggest a direction to deepen the conversation.
+      Provide a brief suggestion (1-2 sentences) for where the discussion could go next.
+    
+    llm_overrides:
+      claude: |
+        <recent_statements>
+        {{statements}}
+        </recent_statements>
+
+        <instructions>
+        Based on these discussion points, suggest a direction to deepen the conversation.
+        Provide a brief suggestion (1-2 sentences) for where the discussion could go next to explore the topic more thoroughly.
+        </instructions>
+      
+      gemini: |
+        RECENT STATEMENTS:
+        {{statements}}
+
+        TASK: Based on these discussion points, suggest a direction to deepen the conversation.
+        Provide a brief suggestion (1-2 sentences) for where the discussion could go next to explore the topic more thoroughly.
+
+  # ------------------------------------------
+  # Generate Opening
+  # ------------------------------------------
+  generate_opening:
+    description: Generate opening prompt for discussion
+    response_type: text
+    
+    base: |
+      Topic: {{topic}}
+      Participants: {{participant_count}} people
+      
+      Create a warm, inviting opening prompt (2-3 sentences) that:
+      - Introduces the topic clearly
+      - Encourages participants to share their thoughts
+      - Sets a collaborative, respectful tone
+      
+      Keep it conversational and engaging.
+    
+    llm_overrides:
+      claude: |
+        <context>
+        Topic: {{topic}}
+        Participants: {{participant_count}} people
+        </context>
+
+        <instructions>
+        Create a warm, inviting opening prompt (2-3 sentences) that:
+        - Introduces the topic clearly
+        - Encourages participants to share their thoughts
+        - Sets a collaborative, respectful tone
+
+        Keep it conversational and engaging.
+        </instructions>
+      
+      gemini: |
+        CONTEXT:
+        * Topic: {{topic}}
+        * Participants: {{participant_count}} people
+
+        TASK: Create a warm, inviting opening prompt (2-3 sentences) that:
+        - Introduces the topic clearly
+        - Encourages participants to share their thoughts
+        - Sets a collaborative, respectful tone
+
+        Keep it conversational and engaging.
+
+  # ------------------------------------------
+  # Provide Encouragement
+  # ------------------------------------------
+  provide_encouragement:
+    description: Encourage a participant
+    response_type: text
+    
+    base: |
+      Generate a brief, supportive message to encourage {{participant_name}} to share their thoughts on {{topic}}.
+      
+      Keep it:
+      - Warm and genuine
+      - Encouraging without pressure
+      - 1-2 sentences maximum
+    
+    llm_overrides:
+      claude: |
+        <instructions>
+        Generate a brief, supportive message to encourage {{participant_name}} to share their thoughts on {{topic}}.
+
+        Keep it:
+        - Warm and genuine
+        - Encouraging without pressure
+        - 1-2 sentences maximum
+        </instructions>
+      
+      gemini: |
+        TASK: Generate a brief, supportive message to encourage {{participant_name}} to share their thoughts on {{topic}}.
+
+        REQUIREMENTS:
+        * Warm and genuine
+        * Encouraging without pressure
+        * 1-2 sentences maximum
+
+  # ------------------------------------------
+  # Summarize Discussion
+  # ------------------------------------------
+  summarize_discussion:
+    description: Summarize the roundtable discussion
+    response_type: text
+    
+    base: |
+      Topic: {{topic}}
+      Participants: {{participant_count}} people
+      
+      Key Points Discussed:
+      {{statements}}
+      
+      Provide a concise summary (3-4 sentences) that:
+      - Highlights the main perspectives shared
+      - Notes any interesting insights or agreements
+      - Acknowledges the collaborative nature of the discussion
+    
+    llm_overrides:
+      claude: |
+        <context>
+        Topic: {{topic}}
+        Participants: {{participant_count}} people
+        </context>
+
+        <key_points>
+        {{statements}}
+        </key_points>
+
+        <instructions>
+        Provide a concise summary (3-4 sentences) that:
+        - Highlights the main perspectives shared
+        - Notes any interesting insights or agreements
+        - Acknowledges the collaborative nature of the discussion
+        </instructions>
+      
+      gemini: |
+        CONTEXT:
+        * Topic: {{topic}}
+        * Participants: {{participant_count}} people
+
+        KEY POINTS DISCUSSED:
+        {{statements}}
+
+        TASK: Provide a concise summary (3-4 sentences) that:
+        - Highlights the main perspectives shared
+        - Notes any interesting insights or agreements
+        - Acknowledges the collaborative nature of the discussion
+
+# ============================================
+# LLM-SPECIFIC SETTINGS
+# Model parameters and quirks per LLM
+# ============================================
+
+llm_settings:
+  claude:
+    temperature: 0.2
+    max_tokens: 2048
+    formatting_notes: |
+      - Claude respects XML-style tags well
+      - May add polite preamble - handle in parser
+    quirks:
+      - quirk: May add "Here's the JSON:" preamble
+        mitigation: Extract content after preamble
+
+  gemini:
+    temperature: 0.25
+    max_output_tokens: 2048
+    top_k: 40
+    top_p: 0.95
+    formatting_notes: |
+      - Gemini works well with labeled sections (CONTEXT:, TASK:)
+      - Use bullet points with asterisks
+    quirks:
+      - quirk: May include reasoning before response
+        mitigation: Extract final response
+
+  gpt4:
+    temperature: 0.3
+    max_tokens: 2048
+    top_p: 0.9
+    formatting_notes: |
+      - GPT-4 works well with conversational format
+      - Use dashes for lists
+    quirks:
+      - quirk: Sometimes adds markdown code blocks
+        mitigation: Strip markdown wrappers

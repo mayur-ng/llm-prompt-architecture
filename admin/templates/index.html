@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prompt Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-yaml.min.js"></script>
+    <style>
+        [x-cloak] { display: none !important; }
+        .yaml-editor { font-family: 'Monaco', 'Menlo', monospace; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen" x-data="adminApp()">
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700 px-6 py-4">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <h1 class="text-xl font-bold text-cyan-400">🔧 Prompt Admin</h1>
+                <span class="text-sm text-gray-400">Manage LLM Prompts</span>
+            </div>
+            <div class="flex items-center space-x-4">
+                <button @click="createBackup()" class="px-4 py-2 bg-green-600 hover:bg-green-700 rounded text-sm">
+                    💾 Backup
+                </button>
+                <button @click="showNewAgentModal = true" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 rounded text-sm">
+                    + New Agent
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex">
+        <!-- Sidebar - Agent List -->
+        <aside class="w-64 bg-gray-800 border-r border-gray-700 min-h-screen p-4">
+            <h2 class="text-sm font-semibold text-gray-400 uppercase mb-4">Agents</h2>
+            <div class="space-y-2">
+                <template x-for="agent in agents" :key="agent.name">
+                    <div @click="selectAgent(agent.name)" 
+                         :class="{'bg-cyan-900 border-cyan-500': selectedAgent === agent.name}"
+                         class="p-3 rounded cursor-pointer hover:bg-gray-700 border border-transparent transition">
+                        <div class="font-medium" x-text="agent.name"></div>
+                        <div class="text-xs text-gray-400 mt-1" x-text="agent.templates?.length + ' templates'"></div>
+                    </div>
+                </template>
+            </div>
+            <div x-show="agents.length === 0" class="text-gray-500 text-sm">
+                No agents found
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-6">
+            <!-- Loading State -->
+            <div x-show="loading" class="flex items-center justify-center h-64">
+                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
+            </div>
+
+            <!-- No Selection -->
+            <div x-show="!selectedAgent && !loading" class="text-center text-gray-500 mt-20">
+                <p class="text-2xl mb-4">👈</p>
+                <p>Select an agent from the sidebar to view details</p>
+            </div>
+
+            <!-- Agent Details -->
+            <div x-show="selectedAgent && currentAgent && !loading" x-cloak>
+                <div class="flex items-center justify-between mb-6">
+                    <div>
+                        <h2 class="text-2xl font-bold" x-text="currentAgent.name"></h2>
+                        <p class="text-gray-400 mt-1" x-text="currentAgent.description || 'No description'"></p>
+                    </div>
+                    <div class="flex space-x-2">
+                        <button @click="deleteAgent()" class="px-4 py-2 bg-red-600 hover:bg-red-700 rounded text-sm">
+                            🗑️ Delete
+                        </button>
+                        <button @click="saveAgent()" class="px-4 py-2 bg-green-600 hover:bg-green-700 rounded text-sm">
+                            💾 Save Changes
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tabs -->
+                <div class="border-b border-gray-700 mb-6">
+                    <nav class="flex space-x-6">
+                        <button @click="activeTab = 'system'" 
+                                :class="{'text-cyan-400 border-cyan-400': activeTab === 'system', 'text-gray-400': activeTab !== 'system'}"
+                                class="pb-3 border-b-2 border-transparent font-medium">
+                            System Prompt
+                        </button>
+                        <button @click="activeTab = 'templates'" 
+                                :class="{'text-cyan-400 border-cyan-400': activeTab === 'templates', 'text-gray-400': activeTab !== 'templates'}"
+                                class="pb-3 border-b-2 border-transparent font-medium">
+                            Templates
+                        </button>
+                        <button @click="activeTab = 'settings'" 
+                                :class="{'text-cyan-400 border-cyan-400': activeTab === 'settings', 'text-gray-400': activeTab !== 'settings'}"
+                                class="pb-3 border-b-2 border-transparent font-medium">
+                            LLM Settings
+                        </button>
+                        <button @click="activeTab = 'preview'" 
+                                :class="{'text-cyan-400 border-cyan-400': activeTab === 'preview', 'text-gray-400': activeTab !== 'preview'}"
+                                class="pb-3 border-b-2 border-transparent font-medium">
+                            Preview
+                        </button>
+                    </nav>
+                </div>
+
+                <!-- System Prompt Tab -->
+                <div x-show="activeTab === 'system'" class="space-y-4">
+                    <label class="block text-sm text-gray-400">System Prompt</label>
+                    <textarea x-model="currentAgent.system_prompt" 
+                              class="w-full h-64 bg-gray-800 border border-gray-600 rounded p-4 yaml-editor text-sm"
+                              placeholder="Enter system prompt..."></textarea>
+                </div>
+
+                <!-- Templates Tab -->
+                <div x-show="activeTab === 'templates'" class="space-y-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <span class="text-sm text-gray-400">Templates</span>
+                        <button @click="showNewTemplateModal = true" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-sm">
+                            + Add Template
+                        </button>
+                    </div>
+                    
+                    <template x-for="(tpl, name) in currentAgent.templates" :key="name">
+                        <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                            <div class="flex justify-between items-center mb-3">
+                                <h3 class="font-semibold text-cyan-400" x-text="name"></h3>
+                                <button @click="deleteTemplate(name)" class="text-red-400 hover:text-red-300 text-sm">
+                                    Delete
+                                </button>
+                            </div>
+                            
+                            <div class="space-y-3">
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">Base Template</label>
+                                    <textarea x-model="tpl.base" 
+                                              class="w-full h-24 bg-gray-900 border border-gray-600 rounded p-2 yaml-editor text-xs"></textarea>
+                                </div>
+                                
+                                <div x-show="tpl.llm_overrides">
+                                    <label class="block text-xs text-gray-500 mb-1">LLM Overrides</label>
+                                    <template x-for="(override, llm) in tpl.llm_overrides" :key="llm">
+                                        <div class="mb-2">
+                                            <span class="text-xs text-blue-400" x-text="llm"></span>
+                                            <textarea x-model="tpl.llm_overrides[llm]" 
+                                                      class="w-full h-16 bg-gray-900 border border-gray-600 rounded p-2 yaml-editor text-xs mt-1"></textarea>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- LLM Settings Tab -->
+                <div x-show="activeTab === 'settings'" class="space-y-4">
+                    <template x-for="(settings, llm) in currentAgent.llm_settings" :key="llm">
+                        <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                            <h3 class="font-semibold text-blue-400 mb-3" x-text="llm.toUpperCase()"></h3>
+                            <div class="grid grid-cols-3 gap-4">
+                                <template x-for="(value, key) in settings" :key="key">
+                                    <div>
+                                        <label class="block text-xs text-gray-500 mb-1" x-text="key"></label>
+                                        <input type="text" x-model="currentAgent.llm_settings[llm][key]" 
+                                               class="w-full bg-gray-900 border border-gray-600 rounded px-2 py-1 text-sm">
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Preview Tab -->
+                <div x-show="activeTab === 'preview'" class="space-y-4">
+                    <div class="grid grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">Template</label>
+                            <select x-model="previewTemplate" class="w-full bg-gray-800 border border-gray-600 rounded px-2 py-1">
+                                <template x-for="(_, name) in currentAgent.templates" :key="name">
+                                    <option :value="name" x-text="name"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">LLM</label>
+                            <select x-model="previewLLM" class="w-full bg-gray-800 border border-gray-600 rounded px-2 py-1">
+                                <option value="claude">Claude</option>
+                                <option value="gemini">Gemini</option>
+                                <option value="gpt4">GPT-4</option>
+                            </select>
+                        </div>
+                        <div class="flex items-end">
+                            <button @click="generatePreview()" class="px-4 py-1 bg-cyan-600 hover:bg-cyan-700 rounded text-sm">
+                                Generate Preview
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div x-show="previewResult" class="space-y-4 mt-4">
+                        <div class="bg-gray-800 rounded-lg p-4 border border-gray-700">
+                            <h4 class="text-xs text-gray-500 mb-2">System Prompt</h4>
+                            <pre class="text-sm whitespace-pre-wrap" x-text="previewResult.system_prompt"></pre>
+                        </div>
+                        <div class="bg-gray-800 rounded-lg p-4 border border-cyan-600">
+                            <h4 class="text-xs text-gray-500 mb-2">User Prompt</h4>
+                            <pre class="text-sm whitespace-pre-wrap" x-text="previewResult.prompt"></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- New Agent Modal -->
+    <div x-show="showNewAgentModal" x-cloak class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-gray-800 rounded-lg p-6 w-96">
+            <h3 class="text-lg font-semibold mb-4">Create New Agent</h3>
+            <input x-model="newAgentName" type="text" placeholder="Agent name" 
+                   class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 mb-4">
+            <textarea x-model="newAgentDescription" placeholder="Description" 
+                      class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 mb-4 h-20"></textarea>
+            <div class="flex justify-end space-x-2">
+                <button @click="showNewAgentModal = false" class="px-4 py-2 bg-gray-700 rounded">Cancel</button>
+                <button @click="createAgent()" class="px-4 py-2 bg-cyan-600 rounded">Create</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div x-show="notification" x-transition 
+         :class="notification?.type === 'error' ? 'bg-red-600' : 'bg-green-600'"
+         class="fixed bottom-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50">
+        <span x-text="notification?.message"></span>
+    </div>
+
+    <script>
+        const API_KEY = 'dev-key-change-me'; // Change in production
+
+        function adminApp() {
+            return {
+                agents: [],
+                selectedAgent: null,
+                currentAgent: null,
+                activeTab: 'system',
+                loading: false,
+                notification: null,
+                showNewAgentModal: false,
+                showNewTemplateModal: false,
+                newAgentName: '',
+                newAgentDescription: '',
+                previewTemplate: '',
+                previewLLM: 'claude',
+                previewResult: null,
+
+                async init() {
+                    await this.loadAgents();
+                },
+
+                async apiCall(url, options = {}) {
+                    const response = await fetch(url, {
+                        ...options,
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-API-Key': API_KEY,
+                            ...options.headers
+                        }
+                    });
+                    if (!response.ok) {
+                        const error = await response.json();
+                        throw new Error(error.error || 'API Error');
+                    }
+                    return response.json();
+                },
+
+                async loadAgents() {
+                    this.loading = true;
+                    try {
+                        const data = await this.apiCall('/api/agents');
+                        this.agents = data.agents;
+                    } catch (e) {
+                        this.showNotification('Failed to load agents', 'error');
+                    }
+                    this.loading = false;
+                },
+
+                async selectAgent(name) {
+                    this.selectedAgent = name;
+                    this.loading = true;
+                    try {
+                        this.currentAgent = await this.apiCall(`/api/agents/${name}`);
+                        if (this.currentAgent.templates && Object.keys(this.currentAgent.templates).length > 0) {
+                            this.previewTemplate = Object.keys(this.currentAgent.templates)[0];
+                        }
+                    } catch (e) {
+                        this.showNotification('Failed to load agent', 'error');
+                    }
+                    this.loading = false;
+                },
+
+                async saveAgent() {
+                    try {
+                        await this.apiCall(`/api/agents/${this.selectedAgent}`, {
+                            method: 'PUT',
+                            body: JSON.stringify(this.currentAgent)
+                        });
+                        this.showNotification('Agent saved successfully');
+                    } catch (e) {
+                        this.showNotification('Failed to save: ' + e.message, 'error');
+                    }
+                },
+
+                async createAgent() {
+                    try {
+                        await this.apiCall('/api/agents', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                name: this.newAgentName,
+                                description: this.newAgentDescription,
+                                system_prompt: 'You are a helpful assistant.',
+                                templates: {},
+                                llm_settings: {
+                                    claude: { temperature: 0.7, max_tokens: 2048 },
+                                    gemini: { temperature: 0.7, max_output_tokens: 2048 },
+                                    gpt4: { temperature: 0.7, max_tokens: 2048 }
+                                }
+                            })
+                        });
+                        this.showNewAgentModal = false;
+                        this.newAgentName = '';
+                        this.newAgentDescription = '';
+                        await this.loadAgents();
+                        this.showNotification('Agent created');
+                    } catch (e) {
+                        this.showNotification('Failed to create: ' + e.message, 'error');
+                    }
+                },
+
+                async deleteAgent() {
+                    if (!confirm(`Delete agent "${this.selectedAgent}"?`)) return;
+                    try {
+                        await this.apiCall(`/api/agents/${this.selectedAgent}`, { method: 'DELETE' });
+                        this.selectedAgent = null;
+                        this.currentAgent = null;
+                        await this.loadAgents();
+                        this.showNotification('Agent deleted');
+                    } catch (e) {
+                        this.showNotification('Failed to delete: ' + e.message, 'error');
+                    }
+                },
+
+                async deleteTemplate(name) {
+                    if (!confirm(`Delete template "${name}"?`)) return;
+                    delete this.currentAgent.templates[name];
+                    await this.saveAgent();
+                },
+
+                async createBackup() {
+                    try {
+                        const result = await this.apiCall('/api/backup', { method: 'POST' });
+                        this.showNotification(`Backup created: ${result.backup_id}`);
+                    } catch (e) {
+                        this.showNotification('Backup failed: ' + e.message, 'error');
+                    }
+                },
+
+                async generatePreview() {
+                    try {
+                        this.previewResult = await this.apiCall('/api/preview', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                agent_name: this.selectedAgent,
+                                template_name: this.previewTemplate,
+                                llm_name: this.previewLLM,
+                                variables: {}
+                            })
+                        });
+                    } catch (e) {
+                        this.showNotification('Preview failed: ' + e.message, 'error');
+                    }
+                },
+
+                showNotification(message, type = 'success') {
+                    this.notification = { message, type };
+                    setTimeout(() => { this.notification = null; }, 3000);
+                }
+            };
+        }
+    </script>
+</body>
+</html>

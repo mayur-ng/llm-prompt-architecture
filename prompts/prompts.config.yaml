@@ -1,0 +1,79 @@
+# LLM Prompt Configuration
+# Agent-centric architecture: each agent has its own YAML file
+
+version: "2.0"
+default_llm: "claude"
+
+# Environment-specific overrides
+environments:
+  development:
+    default_llm: "gpt4"
+    enable_logging: true
+    log_level: "debug"
+  
+  staging:
+    default_llm: "claude"
+    enable_logging: true
+    log_level: "info"
+  
+  production:
+    default_llm: "claude"
+    enable_logging: true
+    log_level: "warn"
+    fallback_llm: "gpt4"
+
+# Available agents (each has its own YAML in prompts/agents/)
+agents:
+  - name: debate_facilitator
+    file: "agents/debate_facilitator.yaml"
+    description: "Facilitates roundtable discussions and guides participants"
+  
+  - name: english_feedback
+    file: "agents/english_feedback.yaml"
+    description: "Analyzes English proficiency with CEFR-based assessment"
+
+# LLM Provider Configurations
+providers:
+  gpt4:
+    api_endpoint: "${OPENAI_API_ENDPOINT}"
+    api_key: "${OPENAI_API_KEY}"
+    model: "gpt-4-turbo"
+    timeout_seconds: 30
+    retry_attempts: 3
+    
+  claude:
+    api_endpoint: "${ANTHROPIC_API_ENDPOINT}"
+    api_key: "${ANTHROPIC_API_KEY}"
+    model: "claude-3-opus"
+    timeout_seconds: 30
+    retry_attempts: 3
+    
+  gemini:
+    api_endpoint: "${GOOGLE_API_ENDPOINT}"
+    api_key: "${GOOGLE_API_KEY}"
+    model: "gemini-pro"
+    timeout_seconds: 30
+    retry_attempts: 3
+
+# Shared components (optional base resources)
+shared:
+  response_format: "base/response-format.yaml"
+  constraints: "base/constraints.txt"
+  system_instruction: "base/system-instruction.txt"
+
+# Response validation settings
+validation:
+  strict_schema: true
+  allow_repair: true
+  max_repair_attempts: 2
+
+# A/B Testing Configuration
+ab_testing:
+  enabled: false
+  experiments:
+    - name: "tone_test"
+      variants:
+        - llm: "gpt4"
+          weight: 50
+        - llm: "claude"
+          weight: 50
